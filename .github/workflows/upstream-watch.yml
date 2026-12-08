@@ -1,0 +1,72 @@
+name: Upstream Update Monitor
+
+on:
+  schedule:
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check-upstream:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compare against alibaba/open-code-review
+        id: compare
+        run: |
+          git remote add upstream https://github.com/alibaba/open-code-review.git
+          git fetch upstream main --tags
+          UPSTREAM_SHA=$(git rev-parse upstream/main)
+          UPSTREAM_SHORT=$(git rev-parse --short upstream/main)
+          LATEST_TAG=$(git describe --tags --abbrev=0 upstream/main 2>/dev/null || echo "none")
+          BEHIND_COUNT=$(git rev-list --count HEAD..upstream/main)
+          echo "upstream_sha=$UPSTREAM_SHA" >> "$GITHUB_OUTPUT"
+          echo "upstream_short=$UPSTREAM_SHORT" >> "$GITHUB_OUTPUT"
+          echo "latest_tag=$LATEST_TAG" >> "$GITHUB_OUTPUT"
+          echo "behind_count=$BEHIND_COUNT" >> "$GITHUB_OUTPUT"
+          if [ "$BEHIND_COUNT" -gt 0 ]; then
+            echo "commits<<EOF" >> "$GITHUB_OUTPUT"
+            git log --oneline --max-count=20 HEAD..upstream/main >> "$GITHUB_OUTPUT"
+            echo "EOF" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Open or update tracking issue when upstream is ahead
+        if: steps.compare.outputs.behind_count != '0'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BEHIND_COUNT: ${{ steps.compare.outputs.behind_count }}
+          LATEST_TAG: ${{ steps.compare.outputs.latest_tag }}
+          UPSTREAM_SHORT: ${{ steps.compare.outputs.upstream_short }}
+          COMMITS: ${{ steps.compare.outputs.commits }}
+        run: |
+          TITLE="[Upstream Watch] alibaba/open-code-review has updates"
+          BODY=$(cat <<EOF
+          Upstream \`alibaba/open-code-review\` is ahead of this fork by **${BEHIND_COUNT}** commit(s).
+
+          - **Latest upstream tag:** \`${LATEST_TAG}\`
+          - **Upstream \`main\`:** \`${UPSTREAM_SHORT}\`
+
+          ### Recent Upstream Commits
+          \`\`\`
+          ${COMMITS}
+          \`\`\`
+
+          ### Rebase Command
+          \`\`\`bash
+          ./scripts/rebase-upstream.sh
+          \`\`\`
+          EOF
+          )
+          EXISTING=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$EXISTING" ]; then
+            gh issue edit "$EXISTING" --body "$BODY"
+          else
+            gh issue create --title "$TITLE" --body "$BODY"
+          fi
