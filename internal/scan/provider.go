@@ -23,6 +23,7 @@ import (
 	"github.com/alibaba/open-code-review/internal/diff"
 	"github.com/alibaba/open-code-review/internal/gitcmd"
 	"github.com/alibaba/open-code-review/internal/model"
+	"github.com/alibaba/open-code-review/internal/session"
 )
 
 // binarySniffWindow is the number of leading bytes inspected to decide
@@ -142,6 +143,7 @@ func (p *Provider) Enumerate(ctx context.Context) ([]model.ScanItem, error) {
 		binary, err := isBinaryFile(full, sniffBuffer[:])
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "[ocr] WARNING: cannot sniff %s: %v\n", rel, err)
+			session.WithholdReceipt("cannot read " + rel)
 			continue
 		}
 		if binary {
@@ -156,6 +158,7 @@ func (p *Provider) Enumerate(ctx context.Context) ([]model.ScanItem, error) {
 		content, err := os.ReadFile(full)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "[ocr] WARNING: cannot read %s: %v\n", rel, err)
+			session.WithholdReceipt("cannot read " + rel)
 			continue
 		}
 		out = append(out, model.ScanItem{

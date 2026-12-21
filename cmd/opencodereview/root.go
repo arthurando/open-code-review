@@ -9,6 +9,7 @@ import (
 	"runtime"
 
 	"github.com/alibaba/open-code-review/internal/gitcmd"
+	"github.com/alibaba/open-code-review/internal/session"
 	"github.com/spf13/cobra"
 )
 
@@ -35,6 +36,10 @@ configurable LLM service, and generates review comments.`,
 		}
 		if err := gitcmd.CheckGitVersion(); err != nil {
 			fmt.Fprintf(os.Stderr, "warning: %v\n", err)
+		}
+		switch cmd.CommandPath() {
+		case "ocr review", "ocr scan", "ocr delegate bundle", "ocr delegate preview", "ocr delegate position", "ocr delegate scan-preview":
+			session.BeginReceipt(cmd.Flag("repo").Value.String())
 		}
 		return nil
 	},
@@ -89,5 +94,8 @@ func versionString() string {
 		s += fmt.Sprintf("built at: %s\n", BuildDate)
 	}
 	s += "https://github.com/alibaba/open-code-review\n"
+	if session.ReceiptFile() != "" {
+		s += "review receipts: on\n"
+	}
 	return s
 }
