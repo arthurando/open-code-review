@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/alibaba/open-code-review/internal/llm"
+	"github.com/alibaba/open-code-review/internal/session"
 	"github.com/alibaba/open-code-review/internal/telemetry"
 )
 
@@ -27,6 +28,9 @@ func run() int {
 	if err := rootCmd.Execute(); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		return 1
+	}
+	if err := session.WriteReceipt(); err != nil {
+		fmt.Fprintf(os.Stderr, "[ocr] WARNING: review receipt not written: %v\n", err)
 	}
 	return 0
 }

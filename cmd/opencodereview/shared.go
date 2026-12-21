@@ -901,6 +901,9 @@ func emitRunResult(
 	out io.Writer,
 	retryReport *llm.RetryReport,
 ) error {
+	if reason := incompleteReview(ag); reason != "" {
+		session.WithholdReceipt(reason)
+	}
 	outputFormat = strings.ToLower(strings.TrimSpace(outputFormat))
 	comments = diff.ResolveLineNumbers(comments, ag.Diffs())
 
@@ -978,4 +981,22 @@ func emitRunResult(
 	// failed --output write (permission, disk full) fails the command non-zero
 	// exactly like JSON mode does via Encoder.Encode.
 	return writeOutError(out)
+}
+
+// incompleteReview names what a run missed when it can still exit
+// successfully: scan tolerates failed files, and review tolerates a budget stop
+// and a failed later round. "" means that the review is complete.
+func incompleteReview(ag ResultProvider) string {
+	if m := ag.RunManifest(); m != nil && m.TerminalState != session.StateComplete && m.TerminalState != session.StateSkipped {
+		return "the review is " + string(m.TerminalState)
+	}
+	if ag.BudgetExceeded() {
+		return "the token budget stopped the review"
+	}
+	for _, w := range ag.Warnings() {
+		if isSubtaskErrorType(w.Type) || w.Type == "review_round_failed" || w.Type == "manifest_error" {
+			return fmt.Sprintf("%s: %s: %s", w.Type, sanitizeTerminal(w.File), sanitizeTerminal(w.Message))
+		}
+	}
+	return ""
 }
